@@ -1,0 +1,1234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Receipt Agent</title>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #eef5f1;
+      --surface: #ffffff;
+      --surface-soft: #f6faf8;
+      --border: #d9e5de;
+      --text: #26342e;
+      --muted: #66756d;
+      --muted-soft: #8a9891;
+      --accent: #3f8f7a;
+      --accent-strong: #2f735f;
+      --accent-dim: rgba(63,143,122,0.12);
+      --danger: #c65f5f;
+      --warning: #c9962c;
+      --radius: 8px;
+      --cat-food: #e98282;
+      --cat-groceries: #68d57c;
+      --cat-transport: #72b7f2;
+      --cat-shopping: #d693e7;
+      --cat-entertainment: #f0ad69;
+      --cat-health: #61d7ba;
+      --cat-bills: #a7aca8;
+      --cat-other: #7b8580;
+    }
+
+    body {
+      background:
+        radial-gradient(circle at top left, rgba(91,155,134,0.16), transparent 34rem),
+        linear-gradient(180deg, #f7fbf8 0%, var(--bg) 42%);
+      color: var(--text);
+      font-family: 'DM Sans', sans-serif;
+      min-height: 100vh;
+      padding: 32px;
+      line-height: 1.45;
+    }
+
+    h1 {
+      font-size: 1.25rem;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      color: #254237;
+      margin-bottom: 4px;
+    }
+
+    .app-subtitle {
+      color: var(--muted);
+      font-size: 0.92rem;
+      margin-bottom: 24px;
+    }
+
+    .app-shell { max-width: 1240px; margin: 0 auto; }
+
+    .app-header {
+      display: flex;
+      align-items: end;
+      justify-content: space-between;
+      gap: 20px;
+      margin-bottom: 22px;
+    }
+
+    .view-tabs {
+      display: inline-flex;
+      gap: 6px;
+      padding: 5px;
+      border: 1px solid var(--border);
+      background: rgba(255,255,255,0.72);
+      border-radius: 999px;
+      box-shadow: 0 10px 26px rgba(48,76,64,0.08);
+    }
+
+    .view-tab {
+      border: none;
+      border-radius: 999px;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      font-family: 'DM Sans', sans-serif;
+      font-size: 0.88rem;
+      font-weight: 600;
+      padding: 9px 16px;
+    }
+
+    .view-tab.active {
+      background: var(--accent);
+      color: #fff;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 24px;
+      align-items: start;
+    }
+
+    .app-panel[hidden] { display: none; }
+
+    @media (max-width: 760px) {
+      body { padding: 18px; }
+      .app-header { align-items: stretch; flex-direction: column; }
+      .view-tabs { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+      .view-tab { width: 100%; }
+      .card { padding: 18px; }
+      .tab-header { align-items: flex-start; flex-direction: column; gap: 6px; }
+      .tab-total { font-size: 1.75rem; }
+      .tab-actions { grid-template-columns: 1fr; }
+      .budget-row { grid-template-columns: 1fr; }
+    }
+
+    /* Cards */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px;
+      box-shadow: 0 18px 44px rgba(51,75,65,0.10);
+    }
+
+    .card-title {
+      font-size: 0.78rem;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      margin-bottom: 12px;
+      text-transform: none;
+    }
+
+    /* Upload zones */
+    .upload-zone {
+      border: 1px dashed var(--border);
+      border-radius: var(--radius);
+      padding: 28px 16px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+      position: relative;
+      margin-bottom: 14px;
+      background: var(--surface-soft);
+    }
+    .upload-zone:hover, .upload-zone.drag-over {
+      border-color: var(--accent);
+      background: var(--accent-dim);
+    }
+    .upload-zone input[type=file] {
+      position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%;
+    }
+    .upload-icon { font-size: 1rem; color: var(--accent); font-weight: 600; margin-bottom: 8px; }
+    .upload-label { font-size: 0.9rem; color: var(--muted); }
+    .upload-hint { font-size: 0.76rem; color: var(--muted-soft); margin-top: 4px; }
+
+    /* Preview */
+    .preview-img {
+      width: 100%;
+      max-height: 180px;
+      object-fit: contain;
+      border-radius: 4px;
+      margin-bottom: 10px;
+      display: none;
+    }
+
+    /* Skeleton loader */
+    .skeleton-wrap { display: none; margin-bottom: 12px; }
+    .skeleton-line {
+      height: 12px;
+      border-radius: 4px;
+      background: linear-gradient(90deg, #1e1e1e 25%, #2a2a2a 50%, #1e1e1e 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.2s infinite;
+      margin-bottom: 8px;
+    }
+    @keyframes shimmer { 0% { background-position: 200% 0 } 100% { background-position: -200% 0 } }
+    .skeleton-label { font-size: 0.72rem; color: var(--muted); margin-bottom: 8px; }
+
+    /* Result card */
+    .result-card { display: none; margin-top: 12px; }
+    .result-items { list-style: none; margin-bottom: 10px; }
+    .result-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.82rem;
+    }
+    .result-item:last-child { border-bottom: none; }
+    .result-item input[type=checkbox] { accent-color: var(--accent); flex-shrink: 0; }
+    .result-item-name { flex: 1; }
+    .result-item-price { font-family: 'JetBrains Mono', monospace; color: var(--accent); font-size: 0.78rem; }
+
+    /* Barcode result */
+    .barcode-result { display: none; margin-top: 12px; }
+    .barcode-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+    .field-group { display: flex; flex-direction: column; gap: 4px; }
+    .field-group label { font-size: 0.72rem; color: var(--muted); }
+    .field-group input, .field-group select {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      color: var(--text);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.82rem;
+      padding: 8px 9px;
+      width: 100%;
+    }
+    .field-group input::placeholder { color: var(--muted-soft); }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: var(--radius);
+      font-family: 'DM Sans', sans-serif;
+      font-weight: 600;
+      font-size: 0.82rem;
+      padding: 10px 16px;
+      cursor: pointer;
+      transition: transform 0.15s, background 0.15s, border-color 0.15s, opacity 0.15s;
+      width: 100%;
+    }
+    .btn:hover { background: var(--accent-strong); transform: translateY(-1px); }
+    .btn:disabled { opacity: 0.4; cursor: default; }
+    .btn-ghost {
+      background: transparent;
+      color: var(--accent-strong);
+      border: 1px solid var(--border);
+    }
+    .btn-ghost:hover { background: var(--accent-dim); border-color: rgba(63,143,122,0.30); opacity: 1; }
+
+    button:focus-visible,
+    input:focus-visible,
+    select:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+      border-color: var(--accent);
+    }
+
+    /* Right column */
+    .tab-header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      margin-bottom: 16px;
+    }
+    .tab-title { font-size: 0.78rem; font-weight: 600; letter-spacing: 0.04em; color: var(--muted); }
+    .tab-total { font-family: 'JetBrains Mono', monospace; font-size: 2.2rem; font-weight: 600; color: var(--accent-strong); }
+
+    /* Filter pills */
+    .filter-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+    .pill {
+      font-size: 0.72rem;
+      font-weight: 500;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      transition: all 0.12s;
+    }
+    .pill:hover { color: var(--text); border-color: rgba(255,255,255,0.22); }
+    .pill.active { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
+
+    /* Item list */
+    .item-list { list-style: none; max-height: 380px; overflow-y: auto; margin-bottom: 16px; padding-right: 2px; }
+    .item-list::-webkit-scrollbar { width: 4px; }
+    .item-list::-webkit-scrollbar-track { background: transparent; }
+    .item-list::-webkit-scrollbar-thumb { background: #c7d8cf; border-radius: 2px; }
+
+    .expense-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 0;
+      border-bottom: 1px solid var(--border);
+      position: relative;
+    }
+    .expense-item:last-child { border-bottom: none; }
+    .expense-item-info { flex: 1; min-width: 0; }
+    .expense-item-name { font-size: 0.92rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .expense-item-meta { display: flex; gap: 6px; margin-top: 5px; align-items: center; flex-wrap: wrap; }
+    .expense-item-date { font-size: 0.72rem; color: var(--muted); }
+    .expense-item-right { text-align: right; flex-shrink: 0; }
+    .expense-item-total { font-family: 'JetBrains Mono', monospace; font-size: 0.85rem; }
+    .expense-item-qty { font-size: 0.7rem; color: var(--muted); }
+    .delete-btn {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 0.85rem;
+      padding: 3px 7px;
+      border-radius: 4px;
+      opacity: 0.72;
+      transition: opacity 0.12s, color 0.12s;
+      flex-shrink: 0;
+    }
+    .expense-item:hover .delete-btn { opacity: 1; }
+    .delete-btn:hover { color: var(--danger); border-color: rgba(255,123,123,0.45); }
+
+    .empty-state { text-align: center; padding: 40px 0; color: var(--muted); font-size: 0.85rem; }
+
+    .month-section { border-bottom: 1px solid var(--border); }
+    .month-header {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 0 8px;
+      background: transparent;
+      border: none;
+      color: var(--text);
+      cursor: pointer;
+      font-family: 'DM Sans', sans-serif;
+    }
+    .month-title { font-size: 0.9rem; font-weight: 600; }
+    .month-total { font-family: 'JetBrains Mono', monospace; color: var(--accent-strong); font-size: 0.8rem; }
+    .month-items { list-style: none; }
+    .month-section.collapsed .month-items { display: none; }
+
+    .tab-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+    .manual-form {
+      display: grid;
+      grid-template-columns: minmax(180px, 1.2fr) minmax(120px, 0.8fr) minmax(84px, 0.5fr) minmax(150px, 1fr) auto;
+      gap: 8px;
+      align-items: end;
+    }
+    .manual-form .btn { width: auto; white-space: nowrap; }
+    @media (max-width: 1080px) {
+      .manual-form { grid-template-columns: 1fr 1fr; }
+      .manual-form .btn { width: 100%; }
+    }
+
+    /* Category badge */
+    .badge {
+      font-size: 0.65rem;
+      font-weight: 600;
+      padding: 2px 6px;
+      border-radius: 999px;
+      color: #173128;
+      flex-shrink: 0;
+    }
+    .source-badge {
+      font-size: 0.65rem;
+      padding: 2px 5px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+
+    /* Canvas chart */
+    .chart-wrap { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--border); }
+    .chart-title { font-size: 0.78rem; color: var(--muted); font-weight: 600; letter-spacing: 0.04em; margin-bottom: 10px; }
+    canvas { display: block; margin: 0 auto; }
+    .legend { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; justify-content: center; }
+    .legend-item { display: flex; align-items: center; gap: 5px; font-size: 0.72rem; color: var(--muted); }
+    .legend-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+    .budget-list { display: grid; gap: 12px; margin-top: 18px; }
+    .budget-row { display: grid; grid-template-columns: minmax(160px, 1fr) 104px; gap: 12px; align-items: center; }
+    .budget-main { min-width: 0; }
+    .budget-label { display: flex; justify-content: space-between; gap: 8px; font-size: 0.75rem; color: var(--muted); margin-bottom: 6px; }
+    .budget-track { height: 9px; border-radius: 999px; background: #e7eee9; overflow: hidden; }
+    .budget-fill { height: 100%; width: 0%; background: #68d57c; transition: width 0.15s, background 0.15s; }
+    .budget-fill.warn { background: var(--warning); }
+    .budget-fill.over { background: var(--danger); }
+    .budget-input {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      color: var(--text);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.75rem;
+      padding: 7px 8px;
+      width: 100%;
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      background: #ff6b6b;
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: var(--radius);
+      font-size: 0.82rem;
+      z-index: 999;
+      transform: translateY(60px);
+      opacity: 0;
+      transition: transform 0.2s, opacity 0.2s;
+    }
+    .toast.show { transform: translateY(0); opacity: 1; }
+
+    .gap-8 { display: flex; flex-direction: column; gap: 8px; }
+    .mt-8 { margin-top: 8px; }
+  </style>
+</head>
+<body>
+
+<div class="app-shell">
+<header class="app-header">
+  <div>
+    <h1>Receipt Agent</h1>
+    <p class="app-subtitle">A calm workspace for scanning, adding, and reviewing everyday spending.</p>
+  </div>
+  <nav class="view-tabs" aria-label="Primary views">
+    <button class="view-tab active" type="button" data-view="overview">Overview</button>
+    <button class="view-tab" type="button" data-view="add">Add expenses</button>
+  </nav>
+</header>
+
+<div class="layout">
+  <!-- Left: upload panel -->
+  <div class="gap-8 app-panel" data-panel="add" hidden>
+
+    <!-- Receipt scanner -->
+    <div class="card">
+      <div class="card-title">Receipt Scan</div>
+      <img id="receipt-preview" class="preview-img" alt="Receipt preview" />
+      <div class="upload-zone" id="receipt-zone">
+        <input type="file" id="receipt-input" accept="image/*" aria-label="Upload receipt image" />
+        <div class="upload-icon">Receipt</div>
+        <div class="upload-label">Drop an image here or choose a file</div>
+        <div class="upload-hint">JPG, PNG, or iPhone photos are okay</div>
+      </div>
+      <div class="skeleton-wrap" id="receipt-skeleton">
+        <div class="skeleton-label">Reading receipt...</div>
+        <div class="skeleton-line" style="width:80%"></div>
+        <div class="skeleton-line" style="width:60%"></div>
+        <div class="skeleton-line" style="width:70%"></div>
+      </div>
+      <div class="result-card" id="receipt-result">
+        <ul class="result-items" id="receipt-items-list"></ul>
+        <button class="btn" id="add-receipt-btn">Add selected items</button>
+      </div>
+    </div>
+
+    <!-- Barcode scanner -->
+    <div class="card">
+      <div class="card-title">Barcode Scan</div>
+      <img id="barcode-preview" class="preview-img" alt="Barcode preview" />
+      <div class="upload-zone" id="barcode-zone">
+        <input type="file" id="barcode-input" accept="image/*" aria-label="Upload barcode image" />
+        <div class="upload-icon">Barcode</div>
+        <div class="upload-label">Upload a clear barcode photo</div>
+        <div class="upload-hint">You can edit the result before adding it</div>
+      </div>
+      <div class="skeleton-wrap" id="barcode-skeleton">
+        <div class="skeleton-label">Decoding barcode...</div>
+        <div class="skeleton-line" style="width:50%"></div>
+        <div class="skeleton-line" style="width:35%"></div>
+      </div>
+      <div class="barcode-result" id="barcode-result">
+        <div class="barcode-fields">
+          <div class="field-group" style="grid-column: span 2">
+            <label>Barcode number</label>
+            <div style="display:flex;gap:6px">
+              <input type="text" id="barcode-number" inputmode="numeric" placeholder="e.g. 0064100131736" style="flex:1" />
+              <button class="btn" id="lookup-barcode-btn-inline" style="width:auto;padding:6px 12px;font-size:0.78rem">Look up</button>
+            </div>
+          </div>
+          <div class="field-group" style="grid-column: span 2">
+            <label>Product</label>
+            <input type="text" id="barcode-name" placeholder="Auto-filled after lookup" />
+          </div>
+          <div class="field-group">
+            <label>Amount paid ($)</label>
+            <input type="number" id="barcode-price" min="0" step="0.01" placeholder="Enter amount paid" required />
+            <span id="barcode-price-source" style="font-size:0.68rem;color:var(--muted)"></span>
+          </div>
+          <div class="field-group">
+            <label>Qty</label>
+            <input type="number" id="barcode-qty" min="1" value="1" />
+          </div>
+          <div class="field-group" style="grid-column: span 2">
+            <label>Category</label>
+            <select id="barcode-category">
+              <option>Food &amp; Drink</option>
+              <option>Groceries</option>
+              <option>Transport</option>
+              <option>Shopping</option>
+              <option>Entertainment</option>
+              <option>Health</option>
+              <option>Bills &amp; Utilities</option>
+              <option>Other</option>
+            </select>
+          </div>
+        </div>
+        <button class="btn" id="add-barcode-btn">Add item</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Manual Entry</div>
+      <form class="manual-form" id="manual-form">
+        <div class="field-group">
+          <label>Name</label>
+          <input type="text" id="manual-name" placeholder="Item name" />
+        </div>
+        <div class="field-group">
+          <label>Price ($)</label>
+          <input type="number" id="manual-price" min="0" step="0.01" placeholder="0.00" />
+        </div>
+        <div class="field-group">
+          <label>Qty</label>
+          <input type="number" id="manual-qty" min="1" value="1" />
+        </div>
+        <div class="field-group">
+          <label>Category</label>
+          <select id="manual-category">
+            <option>Food &amp; Drink</option>
+            <option>Groceries</option>
+            <option>Transport</option>
+            <option>Shopping</option>
+            <option>Entertainment</option>
+            <option>Health</option>
+            <option>Bills &amp; Utilities</option>
+            <option>Other</option>
+          </select>
+        </div>
+        <button class="btn" type="submit">Add item</button>
+      </form>
+    </div>
+
+  </div>
+
+  <!-- Right: expense tab -->
+  <div class="card app-panel" data-panel="overview">
+    <div class="tab-header">
+      <span class="tab-title">Spending overview</span>
+      <span class="tab-total" id="tab-total">$0.00</span>
+    </div>
+
+    <div class="filter-pills" id="filter-pills">
+      <button class="pill active" data-cat="All">All</button>
+    </div>
+
+    <ul class="item-list" id="item-list">
+      <li class="empty-state">No expenses yet. Scan a receipt or barcode to get started.</li>
+    </ul>
+
+    <div class="tab-actions">
+      <button class="btn btn-ghost" id="export-csv-btn">Download CSV</button>
+      <button class="btn btn-ghost" id="clear-btn" style="display:none">Clear all</button>
+    </div>
+
+    <div class="chart-wrap" id="chart-wrap" style="display:none">
+      <div class="chart-title">Category budgets</div>
+      <canvas id="donut-chart" width="180" height="180"></canvas>
+      <div class="legend" id="chart-legend"></div>
+      <div class="budget-list" id="budget-list"></div>
+    </div>
+
+  </div>
+</div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="/vendor/zxing-browser.min.js"></script>
+<script>
+const CAT_COLORS = {
+  'Food & Drink': '#d87a7a',
+  'Groceries': '#5fbf78',
+  'Transport': '#6fa7d8',
+  'Shopping': '#bd83cc',
+  'Entertainment': '#d89b5f',
+  'Health': '#64bfa7',
+  'Bills & Utilities': '#8d9992',
+  'Other': '#738078',
+};
+
+let allItems = [];
+let summary = [];
+let budgets = {};
+let activeFilter = 'All';
+let pendingReceiptItems = [];
+let pendingBarcode = null;
+let barcodeScanInProgress = false;
+const collapsedMonths = new Set();
+const CATEGORIES = Object.keys(CAT_COLORS);
+
+document.querySelectorAll('.view-tab').forEach(tab => {
+  tab.addEventListener('click', () => setActiveView(tab.dataset.view));
+});
+
+function setActiveView(view) {
+  document.querySelectorAll('.view-tab').forEach(tab => {
+    const active = tab.dataset.view === view;
+    tab.classList.toggle('active', active);
+    tab.setAttribute('aria-selected', active ? 'true' : 'false');
+  });
+  document.querySelectorAll('.app-panel').forEach(panel => {
+    panel.hidden = panel.dataset.panel !== view;
+  });
+}
+
+// --- Fetch & render ---
+
+async function loadExpenses() {
+  const [expenseRes, budgetRes] = await Promise.all([
+    fetch('/api/expenses'),
+    fetch('/api/budgets'),
+  ]);
+  const data = await expenseRes.json();
+  const budgetData = await budgetRes.json();
+  allItems = data.items ?? [];
+  summary = data.summary ?? [];
+  budgets = budgetData.budgets ?? {};
+  renderTab();
+}
+
+function renderTab() {
+  const items = activeFilter === 'All'
+    ? allItems
+    : allItems.filter(i => i.category === activeFilter);
+
+  const total = allItems.reduce((s, i) => s + i.total, 0);
+  document.getElementById('tab-total').textContent = fmt(total);
+
+  // Pills
+  const pillsEl = document.getElementById('filter-pills');
+  const cats = ['All', ...Object.keys(CAT_COLORS).filter(c =>
+    allItems.some(i => i.category === c)
+  )];
+  pillsEl.innerHTML = cats.map(c =>
+    `<button class="pill ${c === activeFilter ? 'active' : ''}" data-cat="${c}">${c}</button>`
+  ).join('');
+  pillsEl.querySelectorAll('.pill').forEach(btn =>
+    btn.addEventListener('click', () => { activeFilter = btn.dataset.cat; renderTab(); })
+  );
+
+  // List
+  const listEl = document.getElementById('item-list');
+  if (items.length === 0) {
+    listEl.innerHTML = `<li class="empty-state">${activeFilter === 'All' ? 'No spending yet. Scan something or add an item manually.' : 'No spending in this category yet.'}</li>`;
+  } else {
+    listEl.innerHTML = renderMonthGroups(items);
+    listEl.querySelectorAll('.month-header').forEach(btn =>
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.month;
+        collapsedMonths.has(key) ? collapsedMonths.delete(key) : collapsedMonths.add(key);
+        renderTab();
+      })
+    );
+    listEl.querySelectorAll('.delete-btn').forEach(btn =>
+      btn.addEventListener('click', () => deleteItem(btn.dataset.id))
+    );
+  }
+
+  // Clear btn
+  const clearBtn = document.getElementById('clear-btn');
+  clearBtn.style.display = allItems.length > 0 ? '' : 'none';
+
+  // Chart
+  const chartWrap = document.getElementById('chart-wrap');
+  chartWrap.style.display = '';
+  summary.length > 0 ? drawDonut(summary) : clearDonut();
+  renderBudgets();
+}
+
+function renderMonthGroups(items) {
+  const groups = new Map();
+  [...items]
+    .sort((a, b) => new Date(b.date) - new Date(a.date))
+    .forEach(item => {
+      const key = monthKey(item.date);
+      const group = groups.get(key) ?? { label: monthLabel(item.date), items: [], total: 0 };
+      group.items.push(item);
+      group.total += item.total;
+      groups.set(key, group);
+    });
+
+  return Array.from(groups.entries()).map(([key, group]) => `
+    <li class="month-section ${collapsedMonths.has(key) ? 'collapsed' : ''}">
+      <button class="month-header" data-month="${esc(key)}" aria-expanded="${collapsedMonths.has(key) ? 'false' : 'true'}">
+        <span class="month-title">${collapsedMonths.has(key) ? 'Show' : 'Hide'} ${esc(group.label)}</span>
+        <span class="month-total">${fmt(group.total)}</span>
+      </button>
+      <ul class="month-items">
+        ${group.items.map(renderExpenseItem).join('')}
+      </ul>
+    </li>
+  `).join('');
+}
+
+function renderExpenseItem(item) {
+  return `
+    <li class="expense-item">
+      <div class="expense-item-info">
+        <div class="expense-item-name">${esc(item.name)}</div>
+        <div class="expense-item-meta">
+          <span class="badge" style="background:${CAT_COLORS[item.category] ?? '#495057'}">${esc(item.category)}</span>
+          <span class="source-badge">${item.source}</span>
+          <span class="expense-item-date">${fmtDate(item.date)}</span>
+        </div>
+      </div>
+      <div class="expense-item-right">
+        <div class="expense-item-total">${fmt(item.total)}</div>
+        <div class="expense-item-qty">${item.quantity > 1 ? `${item.quantity} x ${fmt(item.price)}` : ''}</div>
+      </div>
+      <button class="delete-btn" data-id="${item.id}" title="Remove ${esc(item.name)}" aria-label="Remove ${esc(item.name)}">x</button>
+    </li>
+  `;
+}
+
+async function deleteItem(id) {
+  await fetch(`/api/expenses/${id}`, { method: 'DELETE' });
+  await loadExpenses();
+}
+
+document.getElementById('clear-btn').addEventListener('click', async () => {
+  await fetch('/api/expenses', { method: 'DELETE' });
+  await loadExpenses();
+});
+
+document.getElementById('export-csv-btn').addEventListener('click', () => {
+  if (allItems.length === 0) { showToast('No expenses to export'); return; }
+
+  const headers = ['date', 'name', 'quantity', 'price', 'total', 'category', 'source', 'merchant', 'barcode'];
+  const rows = allItems.map(item => headers.map(header => csvCell(item[header] ?? '')).join(','));
+  const csv = [headers.join(','), ...rows].join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `receipt-agent-expenses-${new Date().toISOString().slice(0, 10)}.csv`;
+  link.click();
+  URL.revokeObjectURL(url);
+});
+
+document.getElementById('manual-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const name = document.getElementById('manual-name').value.trim();
+  const price = parseFloat(document.getElementById('manual-price').value);
+  const quantity = parseInt(document.getElementById('manual-qty').value, 10);
+  const category = document.getElementById('manual-category').value;
+
+  if (!name) { showToast('Enter an item name'); return; }
+  if (isNaN(price) || price < 0) { showToast('Enter a valid price'); return; }
+  if (isNaN(quantity) || quantity < 1) { showToast('Enter a valid quantity'); return; }
+
+  const res = await fetch('/api/add-item', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, quantity, price, category, source: 'manual' }),
+  });
+  const data = await res.json();
+  if (data.error) { showToast(data.error); return; }
+
+  e.target.reset();
+  document.getElementById('manual-qty').value = '1';
+  await loadExpenses();
+  setActiveView('overview');
+});
+
+// --- Receipt upload ---
+
+setupUploadZone('receipt-zone', 'receipt-input', handleReceiptFile);
+
+function loadImage(file) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      resolve(img);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error('Could not load image. Please try a JPG or PNG photo.'));
+    };
+    img.src = url;
+  });
+}
+
+async function normalizeImageForUpload(file) {
+  if (!file.type.startsWith('image/')) return file;
+
+  let img;
+  try {
+    img = await loadImage(file);
+  } catch {
+    return file;
+  }
+  const maxSide = 1800;
+  const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
+  const width = Math.max(1, Math.round(img.naturalWidth * scale));
+  const height = Math.max(1, Math.round(img.naturalHeight * scale));
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(img, 0, 0, width, height);
+
+  const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.9));
+  if (!blob) throw new Error('Could not prepare image for upload.');
+
+  const baseName = file.name.replace(/\.[^.]+$/, '') || 'upload';
+  return new File([blob], `${baseName}.jpg`, { type: 'image/jpeg' });
+}
+
+async function fetchWithTimeout(url, options, timeoutMs = 45000) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } catch (err) {
+    if (err.name === 'AbortError') throw new Error('Scan timed out. Please try a clearer, closer photo.');
+    throw err;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+async function handleReceiptFile(file) {
+  showPreview('receipt-preview', file);
+  showSkeleton('receipt-skeleton');
+  hideResult('receipt-result');
+
+  const fd = new FormData();
+
+  try {
+    fd.append('image', await normalizeImageForUpload(file));
+    const res = await fetchWithTimeout('/api/scan-receipt', { method: 'POST', body: fd });
+    const data = await res.json();
+    if (data.error) throw new Error(data.error);
+
+    pendingReceiptItems = data.items;
+    renderReceiptResult(data.items);
+  } catch (e) {
+    showToast(e.message);
+  } finally {
+    hideSkeleton('receipt-skeleton');
+  }
+}
+
+function renderReceiptResult(items) {
+  const listEl = document.getElementById('receipt-items-list');
+  listEl.innerHTML = items.map((item, idx) => `
+    <li class="result-item">
+      <input type="checkbox" checked data-idx="${idx}" />
+      <span class="result-item-name">${esc(item.name)}</span>
+      <span class="result-item-price">${fmt(item.total)}</span>
+    </li>
+  `).join('');
+  showResult('receipt-result');
+}
+
+document.getElementById('add-receipt-btn').addEventListener('click', async () => {
+  const checks = document.querySelectorAll('#receipt-items-list input[type=checkbox]');
+  const selected = [];
+  checks.forEach(cb => { if (cb.checked) selected.push(pendingReceiptItems[+cb.dataset.idx]); });
+  if (selected.length === 0) return;
+
+  // Items are already saved by server during scan; if deselected we need to remove them
+  const deselectedIds = [];
+  checks.forEach(cb => { if (!cb.checked) deselectedIds.push(pendingReceiptItems[+cb.dataset.idx].id); });
+  await Promise.all(deselectedIds.map(id => fetch(`/api/expenses/${id}`, { method: 'DELETE' })));
+
+  hideResult('receipt-result');
+  document.getElementById('receipt-preview').style.display = 'none';
+  pendingReceiptItems = [];
+  await loadExpenses();
+  setActiveView('overview');
+});
+
+// --- Barcode upload ---
+
+setupUploadZone('barcode-zone', 'barcode-input', handleBarcodeFile);
+
+async function detectBarcodeInBrowser(file) {
+  if (!('BarcodeDetector' in window)) return null;
+
+  try {
+    const detector = new BarcodeDetector({
+      formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128'],
+    });
+    const bitmap = await createImageBitmap(file);
+    const results = await detector.detect(bitmap);
+    bitmap.close?.();
+    const rawValue = results.find(result => result.rawValue)?.rawValue;
+    return rawValue ? rawValue.replace(/\D/g, '') : null;
+  } catch {
+    return null;
+  }
+}
+
+function barcodeTextFromResult(result) {
+  const rawValue = result?.rawValue ?? result?.text ?? (typeof result?.getText === 'function' ? result.getText() : '');
+  return rawValue ? String(rawValue).replace(/\D/g, '') : null;
+}
+
+function canvasFromImage(img, rotation = 0) {
+  const width = img.naturalWidth;
+  const height = img.naturalHeight;
+  const sideways = Math.abs(rotation) === 90;
+  const canvas = document.createElement('canvas');
+  canvas.width = sideways ? height : width;
+  canvas.height = sideways ? width : height;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+
+  if (rotation === 90) {
+    ctx.translate(canvas.width, 0);
+    ctx.rotate(Math.PI / 2);
+  } else if (rotation === -90) {
+    ctx.translate(0, canvas.height);
+    ctx.rotate(-Math.PI / 2);
+  } else if (rotation === 180) {
+    ctx.translate(canvas.width, canvas.height);
+    ctx.rotate(Math.PI);
+  }
+
+  ctx.drawImage(img, 0, 0, width, height);
+  return canvas;
+}
+
+async function detectBarcodeWithZXing(file) {
+  if (!window.ZXingBrowser) return null;
+
+  try {
+    const img = await loadImage(file);
+    const reader = new ZXingBrowser.BrowserMultiFormatOneDReader();
+
+    for (const rotation of [0, 90, -90, 180]) {
+      try {
+        const result = reader.decodeFromCanvas(canvasFromImage(img, rotation));
+        const barcode = barcodeTextFromResult(result);
+        if (barcode) return barcode;
+      } catch {
+        // Try the next orientation.
+      }
+    }
+  } catch {
+    return null;
+  }
+
+  return null;
+}
+
+async function detectBarcode(file) {
+  return await detectBarcodeInBrowser(file) ?? await detectBarcodeWithZXing(file);
+}
+
+async function lookupBarcode(barcode) {
+  const res = await fetchWithTimeout('/api/lookup-barcode', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ barcode }),
+  });
+  const data = await res.json();
+  if (data.error) throw new Error(data.error);
+  return data;
+}
+
+function renderBarcodeResult(data) {
+  pendingBarcode = data;
+  document.getElementById('barcode-name').value = data.name;
+  document.getElementById('barcode-number').value = data.barcode;
+  document.getElementById('barcode-price').value = data.suggestedPrice ?? '';
+  document.getElementById('barcode-price-source').textContent =
+    data.priceSource === 'saved' ? 'Using your saved price' :
+    data.priceSource === 'recent' ? 'Using your recent price' :
+    data.priceSource === 'open-prices' ? 'Using public price data' :
+    'Enter the amount you paid; it will be remembered next time';
+  document.getElementById('barcode-qty').value = '1';
+  document.getElementById('barcode-category').value = data.category;
+  showResult('barcode-result');
+  document.getElementById('barcode-price').focus();
+}
+
+async function handleBarcodeFile(file) {
+  if (barcodeScanInProgress) return;
+  barcodeScanInProgress = true;
+  showPreview('barcode-preview', file);
+  showSkeleton('barcode-skeleton');
+  document.getElementById('barcode-result').style.display = 'none';
+
+  const fd = new FormData();
+
+  try {
+    const decodedBarcode = await detectBarcode(file);
+    if (decodedBarcode) {
+      renderBarcodeResult(await lookupBarcode(decodedBarcode));
+      return;
+    }
+
+    fd.append('image', await normalizeImageForUpload(file));
+    const res = await fetchWithTimeout('/api/scan-barcode', { method: 'POST', body: fd });
+    const data = await res.json();
+    if (data.error) throw new Error(data.error);
+
+    renderBarcodeResult(data);
+  } catch (e) {
+    showToast(e.message);
+  } finally {
+    barcodeScanInProgress = false;
+    hideSkeleton('barcode-skeleton');
+  }
+}
+
+async function handleLookup() {
+  const barcode = document.getElementById('barcode-number').value.trim();
+  if (!barcode) { showToast('Enter a barcode number first'); return; }
+  try {
+    renderBarcodeResult(await lookupBarcode(barcode));
+  } catch (e) {
+    showToast(e.message);
+  }
+}
+document.getElementById('lookup-barcode-btn-inline').addEventListener('click', handleLookup);
+document.getElementById('barcode-number').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') handleLookup();
+});
+
+document.getElementById('add-barcode-btn').addEventListener('click', async () => {
+  if (!pendingBarcode) { showToast('Scan or look up a barcode first'); return; }
+  const price = parseFloat(document.getElementById('barcode-price').value);
+  const qty = parseInt(document.getElementById('barcode-qty').value, 10);
+  const category = document.getElementById('barcode-category').value;
+  const name = document.getElementById('barcode-name').value.trim();
+  const barcode = document.getElementById('barcode-number').value.trim();
+
+  if (!name) { showToast('Enter a product name'); return; }
+  if (!barcode) { showToast('Enter a barcode number'); return; }
+  if (isNaN(qty) || qty < 1) { showToast('Enter a valid quantity'); return; }
+  if (isNaN(price) || price < 0) { showToast('Enter the amount paid to add it to your plan'); return; }
+
+  const res = await fetch('/api/add-item', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, quantity: qty, price, category, source: 'barcode', barcode }),
+  });
+  const data = await res.json();
+  if (data.error) { showToast(data.error); return; }
+
+  document.getElementById('barcode-result').style.display = 'none';
+  document.getElementById('barcode-preview').style.display = 'none';
+  document.getElementById('barcode-input').value = '';
+  pendingBarcode = null;
+  await loadExpenses();
+  setActiveView('overview');
+});
+
+// --- Donut chart ---
+
+function drawDonut(summaryData) {
+  const canvas = document.getElementById('donut-chart');
+  const ctx = canvas.getContext('2d');
+  const size = 180;
+  const cx = size / 2, cy = size / 2, r = 70, inner = 42;
+
+  ctx.clearRect(0, 0, size, size);
+
+  const grandTotal = summaryData.reduce((s, d) => s + d.total, 0);
+  let angle = -Math.PI / 2;
+
+  summaryData.forEach(({ category, total }) => {
+    const slice = (total / grandTotal) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, r, angle, angle + slice);
+    ctx.closePath();
+    ctx.fillStyle = CAT_COLORS[category] ?? '#495057';
+    ctx.fill();
+    angle += slice;
+  });
+
+  // Punch hole
+  ctx.beginPath();
+  ctx.arc(cx, cy, inner, 0, Math.PI * 2);
+  ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--surface').trim();
+  ctx.fill();
+
+  // Legend
+  const legendEl = document.getElementById('chart-legend');
+  legendEl.innerHTML = summaryData.map(({ category, total, count }) => `
+    <div class="legend-item">
+      <div class="legend-dot" style="background:${CAT_COLORS[category] ?? '#495057'}"></div>
+      <span>${esc(category)}</span>
+      <span style="color:var(--text);font-family:'JetBrains Mono',monospace">${fmt(total)}</span>
+      <span>(${count})</span>
+    </div>
+  `).join('');
+}
+
+function clearDonut() {
+  const canvas = document.getElementById('donut-chart');
+  canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
+  document.getElementById('chart-legend').innerHTML = '';
+}
+
+function renderBudgets() {
+  const budgetEl = document.getElementById('budget-list');
+  const currentMonthItems = allItems.filter(item => monthKey(item.date) === monthKey(new Date().toISOString()));
+  const spentByCategory = Object.fromEntries(CATEGORIES.map(category => [category, 0]));
+  currentMonthItems.forEach(item => {
+    spentByCategory[item.category] = (spentByCategory[item.category] ?? 0) + item.total;
+  });
+
+  budgetEl.innerHTML = CATEGORIES.map(category => {
+    const spent = spentByCategory[category] ?? 0;
+    const budget = Number(budgets[category] ?? 0);
+    const percent = budget > 0 ? Math.min((spent / budget) * 100, 140) : 0;
+    const status = budget > 0 && spent >= budget ? 'over' : budget > 0 && spent >= budget * 0.8 ? 'warn' : '';
+    const label = budget > 0 ? `${fmt(spent)} of ${fmt(budget)}` : `${fmt(spent)} spent`;
+
+    return `
+      <div class="budget-row">
+        <div class="budget-main">
+          <div class="budget-label">
+            <span>${esc(category)}</span>
+            <span>${label}</span>
+          </div>
+          <div class="budget-track">
+            <div class="budget-fill ${status}" style="width:${percent}%"></div>
+          </div>
+        </div>
+        <input class="budget-input" type="number" min="0" step="0.01" placeholder="Limit" aria-label="${esc(category)} monthly budget" value="${budget > 0 ? budget : ''}" data-budget-category="${esc(category)}" />
+      </div>
+    `;
+  }).join('');
+
+  budgetEl.querySelectorAll('.budget-input').forEach(input => {
+    input.addEventListener('change', async () => {
+      const raw = input.value.trim();
+      const amount = raw === '' ? null : Number(raw);
+      if (amount !== null && (!Number.isFinite(amount) || amount < 0)) {
+        showToast('Enter a valid budget');
+        return;
+      }
+
+      const res = await fetch(`/api/budgets/${encodeURIComponent(input.dataset.budgetCategory)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ amount }),
+      });
+      const data = await res.json();
+      if (data.error) { showToast(data.error); return; }
+      budgets = data.budgets ?? {};
+      renderBudgets();
+    });
+  });
+}
+
+// --- Helpers ---
+
+function setupUploadZone(zoneId, inputId, handler) {
+  const zone = document.getElementById(zoneId);
+  const input = document.getElementById(inputId);
+
+  input.addEventListener('change', () => {
+    const file = input.files[0];
+    input.value = '';
+    if (file) handler(file);
+  });
+
+  zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('drag-over'); });
+  zone.addEventListener('dragleave', () => zone.classList.remove('drag-over'));
+  zone.addEventListener('drop', e => {
+    e.preventDefault();
+    zone.classList.remove('drag-over');
+    const file = e.dataTransfer.files[0];
+    if (file) handler(file);
+  });
+}
+
+function showPreview(imgId, file) {
+  const img = document.getElementById(imgId);
+  img.src = URL.createObjectURL(file);
+  img.style.display = 'block';
+}
+
+function showSkeleton(id) { document.getElementById(id).style.display = ''; }
+function hideSkeleton(id) { document.getElementById(id).style.display = 'none'; }
+function showResult(id) { document.getElementById(id).style.display = 'block'; }
+function hideResult(id) { document.getElementById(id).style.display = 'none'; }
+
+function fmt(n) {
+  return '$' + (Number(n) || 0).toFixed(2);
+}
+
+function fmtDate(iso) {
+  try {
+    return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  } catch { return iso; }
+}
+
+function monthKey(iso) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return 'Unknown';
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+}
+
+function monthLabel(iso) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return 'Unknown Month';
+  return date.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+}
+
+function csvCell(value) {
+  const text = String(value ?? '');
+  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+function esc(str) {
+  return String(str ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 4000);
+}
+
+// Init
+loadExpenses();
+</script>
+</body>
+</html>
