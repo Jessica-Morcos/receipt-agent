@@ -14,6 +14,7 @@ receipts/*
 expenses.json
 prices.json
 budgets.json
+finance.json
 
 # OS/editor noise
 .DS_Store

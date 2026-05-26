@@ -8,12 +8,17 @@ import { normalizeBarcodeInput, readBarcode, lookupBarcode } from './barcode';
 import { categorizeItems } from './categorizer';
 import {
   addItems,
+  addSavingsGoal,
   loadBudgets,
   loadExpenses,
+  loadFinanceProfile,
   loadPriceBook,
+  removeSavingsGoal,
   removeItem,
   clearAll,
   setBudget,
+  updateFinanceProfile,
+  updateSavingsGoal,
   upsertPriceBookEntry,
 } from './storage';
 import { Category, CategorySummary, ExpenseItem, PriceBookEntry } from './types';
@@ -345,6 +350,73 @@ app.put('/api/budgets/:category', (req, res) => {
 
     setBudget(category, amount);
     res.json(loadBudgets());
+  } catch (err) {
+    res.status(400).json({ error: (err as Error).message });
+  }
+});
+
+// GET /api/finance
+app.get('/api/finance', (_req, res) => {
+  try {
+    res.json(loadFinanceProfile());
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+// PUT /api/finance
+app.put('/api/finance', (req, res) => {
+  try {
+    const monthlyIncome = Number(req.body.monthlyIncome ?? 0);
+    const plannedSavings = Number(req.body.plannedSavings ?? req.body.monthlySavings ?? 0);
+    if (!Number.isFinite(monthlyIncome) || monthlyIncome < 0) throw new Error('Income must be zero or more');
+    if (!Number.isFinite(plannedSavings) || plannedSavings < 0) throw new Error('Savings must be zero or more');
+    res.json(updateFinanceProfile({ monthlyIncome, plannedSavings }));
+  } catch (err) {
+    res.status(400).json({ error: (err as Error).message });
+  }
+});
+
+// POST /api/goals
+app.post('/api/goals', (req, res) => {
+  try {
+    const name = String(req.body.name ?? '').trim();
+    const targetAmount = Number(req.body.targetAmount ?? req.body.target);
+    const currentAmount = Number(req.body.currentAmount ?? req.body.saved ?? 0);
+    const deadline = req.body.deadline ? String(req.body.deadline) : undefined;
+    if (!name) throw new Error('Goal name is required');
+    if (!Number.isFinite(targetAmount) || targetAmount <= 0) throw new Error('Goal target must be more than zero');
+    if (!Number.isFinite(currentAmount) || currentAmount < 0) throw new Error('Saved amount must be zero or more');
+    res.json(addSavingsGoal(name, targetAmount, currentAmount, deadline));
+  } catch (err) {
+    res.status(400).json({ error: (err as Error).message });
+  }
+});
+
+// PUT /api/goals/:id
+app.put('/api/goals/:id', (req, res) => {
+  try {
+    const name = req.body.name === undefined ? undefined : String(req.body.name).trim();
+    const targetAmount = req.body.targetAmount === undefined && req.body.target === undefined
+      ? undefined
+      : Number(req.body.targetAmount ?? req.body.target);
+    const currentAmount = req.body.currentAmount === undefined && req.body.saved === undefined
+      ? undefined
+      : Number(req.body.currentAmount ?? req.body.saved);
+    const deadline = req.body.deadline === undefined ? undefined : String(req.body.deadline);
+    if (name !== undefined && !name) throw new Error('Goal name is required');
+    if (targetAmount !== undefined && (!Number.isFinite(targetAmount) || targetAmount <= 0)) throw new Error('Goal target must be more than zero');
+    if (currentAmount !== undefined && (!Number.isFinite(currentAmount) || currentAmount < 0)) throw new Error('Saved amount must be zero or more');
+    res.json(updateSavingsGoal(req.params.id, { name, targetAmount, currentAmount, deadline }));
+  } catch (err) {
+    res.status(400).json({ error: (err as Error).message });
+  }
+});
+
+// DELETE /api/goals/:id
+app.delete('/api/goals/:id', (req, res) => {
+  try {
+    res.json(removeSavingsGoal(req.params.id));
   } catch (err) {
     res.status(400).json({ error: (err as Error).message });
   }

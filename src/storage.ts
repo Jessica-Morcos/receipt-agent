@@ -1,9 +1,17 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { BudgetMap, BudgetStore, ExpenseItem, ExpenseStore, PriceBook, PriceBookEntry } from './types';
+import { BudgetMap, BudgetStore, ExpenseItem, ExpenseStore, FinanceProfile, PriceBook, PriceBookEntry, SavingsGoal } from './types';
 
 const STORE_PATH = path.resolve('./expenses.json');
 const PRICE_BOOK_PATH = path.resolve('./prices.json');
+const FINANCE_PATH = path.resolve('./finance.json');
+
+type LegacySavingsGoal = Partial<SavingsGoal> & {
+  id: string;
+  name: string;
+  target?: number;
+  saved?: number;
+};
 
 function emptyStore(): ExpenseStore {
   return { items: [], lastUpdated: new Date().toISOString() };
@@ -11,6 +19,15 @@ function emptyStore(): ExpenseStore {
 
 function emptyPriceBook(): PriceBook {
   return { items: [], lastUpdated: new Date().toISOString() };
+}
+
+function emptyFinanceProfile(): FinanceProfile {
+  return {
+    monthlyIncome: 0,
+    plannedSavings: 0,
+    goals: [],
+    lastUpdated: new Date().toISOString(),
+  };
 }
 
 export function loadExpenses(): ExpenseStore {
@@ -31,6 +48,32 @@ export function loadPriceBook(): PriceBook {
   }
 }
 
+export function loadFinanceProfile(): FinanceProfile {
+  try {
+    const raw = fs.readFileSync(FINANCE_PATH, 'utf-8');
+    const parsed = JSON.parse(raw) as Omit<FinanceProfile, 'goals'> & {
+      monthlySavings?: number;
+      goals?: LegacySavingsGoal[];
+    };
+    return {
+      ...emptyFinanceProfile(),
+      ...parsed,
+      plannedSavings: parsed.plannedSavings ?? parsed.monthlySavings ?? 0,
+      goals: (parsed.goals ?? []).map((goal) => ({
+        id: goal.id,
+        name: goal.name,
+        targetAmount: goal.targetAmount ?? goal.target ?? 0,
+        currentAmount: goal.currentAmount ?? goal.saved ?? 0,
+        deadline: goal.deadline,
+        createdAt: goal.createdAt ?? new Date().toISOString(),
+        updatedAt: goal.updatedAt ?? goal.createdAt ?? new Date().toISOString(),
+      })),
+    };
+  } catch {
+    return emptyFinanceProfile();
+  }
+}
+
 export function saveExpenses(store: ExpenseStore): void {
   store.lastUpdated = new Date().toISOString();
   fs.writeFileSync(STORE_PATH, JSON.stringify(store, null, 2));
@@ -39,6 +82,55 @@ export function saveExpenses(store: ExpenseStore): void {
 export function savePriceBook(priceBook: PriceBook): void {
   priceBook.lastUpdated = new Date().toISOString();
   fs.writeFileSync(PRICE_BOOK_PATH, JSON.stringify(priceBook, null, 2));
+}
+
+export function saveFinanceProfile(profile: FinanceProfile): void {
+  profile.lastUpdated = new Date().toISOString();
+  fs.writeFileSync(FINANCE_PATH, JSON.stringify(profile, null, 2));
+}
+
+export function updateFinanceProfile(values: Partial<Pick<FinanceProfile, 'monthlyIncome' | 'plannedSavings'>>): FinanceProfile {
+  const profile = loadFinanceProfile();
+  if (values.monthlyIncome !== undefined) profile.monthlyIncome = values.monthlyIncome;
+  if (values.plannedSavings !== undefined) profile.plannedSavings = values.plannedSavings;
+  saveFinanceProfile(profile);
+  return profile;
+}
+
+export function addSavingsGoal(name: string, targetAmount: number, currentAmount: number, deadline?: string): FinanceProfile {
+  const profile = loadFinanceProfile();
+  const goal: SavingsGoal = {
+    id: crypto.randomUUID(),
+    name,
+    targetAmount,
+    currentAmount,
+    deadline,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+  profile.goals.push(goal);
+  saveFinanceProfile(profile);
+  return profile;
+}
+
+export function updateSavingsGoal(id: string, values: Partial<Pick<SavingsGoal, 'name' | 'targetAmount' | 'currentAmount' | 'deadline'>>): FinanceProfile {
+  const profile = loadFinanceProfile();
+  const goal = profile.goals.find((item) => item.id === id);
+  if (!goal) throw new Error('Goal not found');
+  if (values.name !== undefined) goal.name = values.name;
+  if (values.targetAmount !== undefined) goal.targetAmount = values.targetAmount;
+  if (values.currentAmount !== undefined) goal.currentAmount = values.currentAmount;
+  if (values.deadline !== undefined) goal.deadline = values.deadline || undefined;
+  goal.updatedAt = new Date().toISOString();
+  saveFinanceProfile(profile);
+  return profile;
+}
+
+export function removeSavingsGoal(id: string): FinanceProfile {
+  const profile = loadFinanceProfile();
+  profile.goals = profile.goals.filter((goal) => goal.id !== id);
+  saveFinanceProfile(profile);
+  return profile;
 }
 
 export function addItems(items: ExpenseItem[]): void {

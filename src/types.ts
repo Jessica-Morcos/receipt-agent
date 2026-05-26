@@ -66,3 +66,20 @@ export interface BudgetStore {
   budgets: BudgetMap;
   lastUpdated: string;
 }
+
+export interface SavingsGoal {
+  id: string;
+  name: string;
+  targetAmount: number;
+  currentAmount: number;
+  deadline?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface FinanceProfile {
+  monthlyIncome: number;
+  plannedSavings: number;
+  goals: SavingsGoal[];
+  lastUpdated: string;
+}

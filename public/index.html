@@ -257,6 +257,56 @@
     .tab-title { font-size: 0.78rem; font-weight: 600; letter-spacing: 0.04em; color: var(--muted); }
     .tab-total { font-family: 'JetBrains Mono', monospace; font-size: 2.2rem; font-weight: 600; color: var(--accent-strong); }
 
+    .dashboard-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .metric-card {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+    }
+    .metric-label { color: var(--muted); font-size: 0.76rem; font-weight: 600; margin-bottom: 6px; }
+    .metric-value { color: var(--text); font-size: 1.35rem; font-weight: 600; }
+    .metric-note { color: var(--muted); font-size: 0.76rem; margin-top: 4px; }
+    .insight-list, .recurring-list, .product-list, .goal-list { display: grid; gap: 8px; list-style: none; margin-top: 10px; }
+    .insight-item, .recurring-item, .product-item, .goal-item {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 10px 12px;
+      color: var(--text);
+      font-size: 0.86rem;
+    }
+    .section-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+    .subsection-title {
+      color: var(--muted);
+      font-size: 0.78rem;
+      font-weight: 600;
+      margin-bottom: 8px;
+    }
+    .mini-form {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
+      gap: 8px;
+      align-items: end;
+      margin-top: 10px;
+    }
+    .goal-actions { display: flex; gap: 8px; margin-top: 8px; }
+    .goal-actions .btn { width: auto; padding: 7px 10px; font-size: 0.76rem; }
+    @media (max-width: 920px) {
+      .dashboard-grid, .section-grid { grid-template-columns: 1fr; }
+      .mini-form { grid-template-columns: 1fr 1fr; }
+    }
+
     /* Filter pills */
     .filter-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
     .pill {
@@ -544,6 +594,79 @@
       <span class="tab-total" id="tab-total">$0.00</span>
     </div>
 
+    <div class="dashboard-grid">
+      <div class="metric-card">
+        <div class="metric-label">Financial Health</div>
+        <div class="metric-value" id="health-score">--/100</div>
+        <div class="metric-note" id="health-note">Add budgets and spending to calculate your score.</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Monthly Cash Flow</div>
+        <div class="metric-value" id="cash-remaining">$0.00</div>
+        <div class="metric-note" id="cash-note">Set income and savings below.</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Smart Notifications</div>
+        <div class="metric-note" id="smart-notification">No alerts yet.</div>
+      </div>
+    </div>
+
+    <div class="section-grid">
+      <div class="card">
+        <div class="subsection-title">Spending insights</div>
+        <ul class="insight-list" id="insight-list"></ul>
+      </div>
+      <div class="card">
+        <div class="subsection-title">Cash flow setup</div>
+        <form class="mini-form" id="finance-form">
+          <div class="field-group">
+            <label>Monthly income</label>
+            <input type="number" id="finance-income" min="0" step="0.01" placeholder="3500" />
+          </div>
+          <div class="field-group">
+            <label>Planned savings</label>
+            <input type="number" id="finance-savings" min="0" step="0.01" placeholder="300" />
+          </div>
+          <button class="btn" type="submit">Save</button>
+        </form>
+      </div>
+    </div>
+
+    <div class="section-grid">
+      <div class="card">
+        <div class="subsection-title">Recurring charges</div>
+        <ul class="recurring-list" id="recurring-list"></ul>
+      </div>
+      <div class="card">
+        <div class="subsection-title">Product intelligence</div>
+        <ul class="product-list" id="product-list"></ul>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:18px">
+      <div class="subsection-title">Savings goals</div>
+      <ul class="goal-list" id="goal-list"></ul>
+      <form class="mini-form" id="goal-form">
+        <div class="field-group">
+          <label>Goal</label>
+          <input type="text" id="goal-name" placeholder="Emergency fund" />
+        </div>
+        <div class="field-group">
+          <label>Target</label>
+          <input type="number" id="goal-target" min="1" step="0.01" placeholder="2000" />
+        </div>
+        <div class="field-group">
+          <label>Saved</label>
+          <input type="number" id="goal-saved" min="0" step="0.01" placeholder="850" />
+        </div>
+        <div class="field-group">
+          <label>Deadline</label>
+          <input type="date" id="goal-deadline" />
+        </div>
+        <button class="btn" type="submit">Add goal</button>
+      </form>
+    </div>
+
     <div class="filter-pills" id="filter-pills">
       <button class="pill active" data-cat="All">All</button>
     </div>
@@ -586,6 +709,7 @@ const CAT_COLORS = {
 let allItems = [];
 let summary = [];
 let budgets = {};
+let financeProfile = { monthlyIncome: 0, plannedSavings: 0, goals: [] };
 let activeFilter = 'All';
 let pendingReceiptItems = [];
 let pendingBarcode = null;
@@ -615,11 +739,16 @@ async function loadExpenses() {
     fetch('/api/expenses'),
     fetch('/api/budgets'),
   ]);
+  const financeRes = await fetch('/api/finance');
   const data = await expenseRes.json();
   const budgetData = await budgetRes.json();
+  const financeData = await financeRes.json();
   allItems = data.items ?? [];
   summary = data.summary ?? [];
   budgets = budgetData.budgets ?? {};
+  financeProfile = financeData.error ? financeProfile : financeData;
+  document.getElementById('finance-income').value = financeProfile.monthlyIncome || '';
+  document.getElementById('finance-savings').value = financeProfile.plannedSavings ?? financeProfile.monthlySavings ?? '';
   renderTab();
 }
 
@@ -670,6 +799,7 @@ function renderTab() {
   chartWrap.style.display = '';
   summary.length > 0 ? drawDonut(summary) : clearDonut();
   renderBudgets();
+  renderAssistantDashboard();
 }
 
 function renderMonthGroups(items) {
@@ -765,6 +895,41 @@ document.getElementById('manual-form').addEventListener('submit', async (e) => {
   document.getElementById('manual-qty').value = '1';
   await loadExpenses();
   setActiveView('overview');
+});
+
+document.getElementById('finance-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const monthlyIncome = parseFloat(document.getElementById('finance-income').value) || 0;
+  const plannedSavings = parseFloat(document.getElementById('finance-savings').value) || 0;
+  const res = await fetch('/api/finance', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ monthlyIncome, plannedSavings }),
+  });
+  const data = await res.json();
+  if (data.error) { showToast(data.error); return; }
+  financeProfile = data;
+  renderTab();
+});
+
+document.getElementById('goal-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const name = document.getElementById('goal-name').value.trim();
+  const targetAmount = parseFloat(document.getElementById('goal-target').value);
+  const currentAmount = parseFloat(document.getElementById('goal-saved').value) || 0;
+  const deadline = document.getElementById('goal-deadline').value || undefined;
+  if (!name) { showToast('Enter a goal name'); return; }
+  if (isNaN(targetAmount) || targetAmount <= 0) { showToast('Enter a valid goal target'); return; }
+  const res = await fetch('/api/goals', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, targetAmount, currentAmount, deadline }),
+  });
+  const data = await res.json();
+  if (data.error) { showToast(data.error); return; }
+  financeProfile = data;
+  e.target.reset();
+  renderTab();
 });
 
 // --- Receipt upload ---
@@ -1154,6 +1319,230 @@ function renderBudgets() {
       renderBudgets();
     });
   });
+}
+
+function renderAssistantDashboard() {
+  const monthItems = currentMonthItems();
+  const currentSpend = monthItems.reduce((sum, item) => sum + item.total, 0);
+  const income = Number(financeProfile.monthlyIncome ?? 0);
+  const savings = Number(financeProfile.plannedSavings ?? financeProfile.monthlySavings ?? 0);
+  const remaining = income - currentSpend - savings;
+
+  const score = calculateHealthScore(monthItems, income, savings);
+  document.getElementById('health-score').textContent = `${score}/100`;
+  document.getElementById('health-note').textContent = score >= 80
+    ? 'Strong budget control this month.'
+    : score >= 60
+      ? 'A few categories need attention.'
+      : 'Start with budgets and a savings target.';
+
+  document.getElementById('cash-remaining').textContent = fmt(remaining);
+  document.getElementById('cash-note').textContent = income > 0
+    ? `Income ${fmt(income)} - expenses ${fmt(currentSpend)} - savings ${fmt(savings)}`
+    : 'Add income to see remaining cash flow.';
+
+  const insights = buildInsights();
+  document.getElementById('insight-list').innerHTML = insights.map(text => `<li class="insight-item">${esc(text)}</li>`).join('');
+  document.getElementById('smart-notification').textContent = insights[0] ?? 'No alerts yet. Add a few purchases to unlock insights.';
+
+  renderRecurringCharges();
+  renderProductIntelligence();
+  renderGoals();
+}
+
+function calculateHealthScore(monthItems, income, savings) {
+  let score = 70;
+  const spentByCategory = totalsByCategory(monthItems);
+  const budgetEntries = Object.entries(budgets).filter(([, amount]) => Number(amount) > 0);
+  if (budgetEntries.length > 0) {
+    const overBudget = budgetEntries.filter(([category, amount]) => (spentByCategory[category] ?? 0) > Number(amount)).length;
+    score += 10;
+    score -= overBudget * 12;
+  }
+  if (income > 0) {
+    const savingsRate = savings / income;
+    if (savingsRate >= 0.15) score += 10;
+    else if (savingsRate > 0) score += 4;
+    const spendRate = monthItems.reduce((sum, item) => sum + item.total, 0) / income;
+    if (spendRate > 0.9) score -= 14;
+  }
+  return Math.max(0, Math.min(100, Math.round(score)));
+}
+
+function buildInsights() {
+  const insights = [];
+  const monthItems = currentMonthItems();
+  const previousItems = previousMonthItems();
+  const monthTotals = totalsByCategory(monthItems);
+  const previousTotals = totalsByCategory(previousItems);
+  const daysLeft = daysLeftInMonth();
+
+  Object.entries(budgets).forEach(([category, budget]) => {
+    budget = Number(budget);
+    if (!budget) return;
+    const spent = monthTotals[category] ?? 0;
+    const used = spent / budget;
+    const projected = projectedMonthEnd(spent);
+    if (used >= 1) insights.push(`${category} is over budget by ${fmt(spent - budget)}.`);
+    else if (used >= 0.8) insights.push(`${category} has used ${Math.round(used * 100)}% of its budget with ${daysLeft} days left.`);
+    if (projected > budget) insights.push(`${category} is projected to reach ${fmt(projected)}, about ${fmt(projected - budget)} over budget.`);
+  });
+
+  Object.keys(CAT_COLORS).forEach(category => {
+    const current = monthTotals[category] ?? 0;
+    const previous = previousTotals[category] ?? 0;
+    if (previous > 0 && current > previous * 1.2) {
+      insights.push(`${category} spending is ${Math.round(((current - previous) / previous) * 100)}% higher than last month.`);
+    }
+  });
+
+  const productCounts = countBy(monthItems.map(item => item.name));
+  const frequent = Object.entries(productCounts).find(([, count]) => count >= 3);
+  if (frequent) insights.push(`You purchased ${frequent[0]} ${frequent[1]} times this month.`);
+
+  if (insights.length === 0) insights.push('You are building a clearer picture. Add budgets to unlock stronger guidance.');
+  return insights.slice(0, 5);
+}
+
+function renderRecurringCharges() {
+  const groups = new Map();
+  allItems.forEach(item => {
+    const key = item.name.toLowerCase();
+    const group = groups.get(key) ?? { name: item.name, prices: [], months: new Set() };
+    group.prices.push(item.price);
+    group.months.add(monthKey(item.date));
+    groups.set(key, group);
+  });
+  const recurring = [...groups.values()]
+    .filter(group => group.months.size >= 2 || group.prices.length >= 3)
+    .slice(0, 4);
+  document.getElementById('recurring-list').innerHTML = recurring.length
+    ? recurring.map(group => `<li class="recurring-item">${esc(group.name)} <strong>${fmt(avg(group.prices))}</strong> average</li>`).join('')
+    : '<li class="recurring-item">No recurring charges detected yet.</li>';
+}
+
+function renderProductIntelligence() {
+  const barcodeItems = allItems.filter(item => item.barcode);
+  const groups = new Map();
+  barcodeItems.forEach(item => {
+    const group = groups.get(item.barcode) ?? { name: item.name, count: 0, total: 0 };
+    group.count += 1;
+    group.total += item.total;
+    groups.set(item.barcode, group);
+  });
+  const products = [...groups.values()].sort((a, b) => b.count - a.count).slice(0, 4);
+  document.getElementById('product-list').innerHTML = products.length
+    ? products.map(product => `<li class="product-item">${esc(product.name)}<br>${product.count} purchases · ${fmt(product.total)} total · ${fmt(product.total / product.count)} avg</li>`).join('')
+    : '<li class="product-item">Scan barcode items to build price and frequency history.</li>';
+}
+
+function renderGoals() {
+  const goals = financeProfile.goals ?? [];
+  const list = document.getElementById('goal-list');
+  list.innerHTML = goals.length
+    ? goals.map(goal => {
+      const targetAmount = Number(goal.targetAmount ?? goal.target ?? 0);
+      const currentAmount = Number(goal.currentAmount ?? goal.saved ?? 0);
+      const percent = targetAmount > 0 ? Math.min((currentAmount / targetAmount) * 100, 100) : 0;
+      const deadline = goal.deadline ? `<span>Due ${fmtDate(goal.deadline)}</span>` : '';
+      return `
+        <li class="goal-item">
+          <strong>${esc(goal.name)}</strong>
+          <div class="expense-item-meta">
+            <span>${fmt(currentAmount)} of ${fmt(targetAmount)}</span>
+            <span>${Math.round(percent)}% complete</span>
+            ${deadline}
+          </div>
+          <div class="budget-track" style="margin-top:8px">
+            <div class="budget-fill" style="width:${percent}%"></div>
+          </div>
+          <div class="goal-actions">
+            <label class="field-group" style="flex:1">
+              <span style="font-size:0.72rem;color:var(--muted)">Current saved</span>
+              <input type="number" class="goal-progress-input" data-goal-id="${esc(goal.id)}" min="0" step="0.01" value="${currentAmount}" />
+            </label>
+            <button class="btn btn-ghost goal-save-btn" type="button" data-goal-id="${esc(goal.id)}">Save</button>
+            <button class="btn btn-ghost goal-delete-btn" type="button" data-goal-id="${esc(goal.id)}">Remove</button>
+          </div>
+        </li>
+      `;
+    }).join('')
+    : '<li class="goal-item">Create a savings goal to track progress toward something specific.</li>';
+
+  list.querySelectorAll('.goal-save-btn').forEach(button => {
+    button.addEventListener('click', () => updateGoalProgress(button.dataset.goalId));
+  });
+  list.querySelectorAll('.goal-delete-btn').forEach(button => {
+    button.addEventListener('click', () => deleteGoal(button.dataset.goalId));
+  });
+}
+
+async function updateGoalProgress(id) {
+  if (!id) return;
+  const input = [...document.querySelectorAll('.goal-progress-input')]
+    .find(element => element.dataset.goalId === id);
+  if (!input) return;
+  const currentAmount = parseFloat(input.value);
+  if (isNaN(currentAmount) || currentAmount < 0) { showToast('Enter a valid saved amount'); return; }
+  const res = await fetch(`/api/goals/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ currentAmount }),
+  });
+  const data = await res.json();
+  if (data.error) { showToast(data.error); return; }
+  financeProfile = data;
+  renderTab();
+}
+
+async function deleteGoal(id) {
+  if (!id) return;
+  const res = await fetch(`/api/goals/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  const data = await res.json();
+  if (data.error) { showToast(data.error); return; }
+  financeProfile = data;
+  renderTab();
+}
+
+function currentMonthItems() {
+  const key = monthKey(new Date().toISOString());
+  return allItems.filter(item => monthKey(item.date) === key);
+}
+
+function previousMonthItems() {
+  const date = new Date();
+  date.setMonth(date.getMonth() - 1);
+  const key = monthKey(date.toISOString());
+  return allItems.filter(item => monthKey(item.date) === key);
+}
+
+function totalsByCategory(items) {
+  const totals = {};
+  items.forEach(item => { totals[item.category] = (totals[item.category] ?? 0) + item.total; });
+  return totals;
+}
+
+function daysLeftInMonth() {
+  const now = new Date();
+  return new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() - now.getDate();
+}
+
+function projectedMonthEnd(spent) {
+  const now = new Date();
+  const day = Math.max(now.getDate(), 1);
+  const days = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  return (spent / day) * days;
+}
+
+function countBy(values) {
+  return values.reduce((map, value) => {
+    map[value] = (map[value] ?? 0) + 1;
+    return map;
+  }, {});
+}
+
+function avg(values) {
+  return values.reduce((sum, value) => sum + value, 0) / values.length;
 }
 
 // --- Helpers ---
